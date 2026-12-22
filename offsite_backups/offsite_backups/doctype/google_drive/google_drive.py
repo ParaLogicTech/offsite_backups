@@ -209,6 +209,7 @@ def upload_system_backup_to_google_drive():
 			google_drive.files().create(body=file_metadata, media_body=media, fields="id").execute()
 		except HttpError as e:
 			send_email(False, "Google Drive", "Google Drive", "email", error_status=e)
+			return False
 
 	set_progress(3, _("Uploading successful."))
 	set_last_backup_on()
