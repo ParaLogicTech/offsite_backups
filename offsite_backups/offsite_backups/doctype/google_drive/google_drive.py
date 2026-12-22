@@ -6,11 +6,19 @@ from urllib.parse import quote
 
 import frappe
 from apiclient.http import MediaFileUpload
+from dateutil.parser import isoparse
 from frappe import _
 from frappe.database.utils import dangerously_reconnect_on_connection_abort
 from frappe.integrations.google_oauth import GoogleOAuth
 from frappe.model.document import Document
-from frappe.utils import get_backups_path, get_bench_path
+from frappe.utils import (
+	cint,
+	convert_utc_to_system_timezone,
+	date_diff,
+	get_backups_path,
+	get_bench_path,
+	getdate,
+)
 from frappe.utils.background_jobs import enqueue
 from frappe.utils.backups import new_backup
 from googleapiclient.errors import HttpError
@@ -32,8 +40,11 @@ class GoogleDrive(Document):
 		from frappe.types import DF
 
 		authorization_code: DF.Data | None
+		auto_delete_old_backups: DF.Check
 		backup_folder_id: DF.Data | None
 		backup_folder_name: DF.Data
+		delete_db_backups_older_than_days: DF.Int
+		delete_file_backups_older_than_days: DF.Int
 		email: DF.Data
 		enable: DF.Check
 		file_backup: DF.Check
@@ -214,7 +225,67 @@ def upload_system_backup_to_google_drive():
 	set_progress(3, _("Uploading successful."))
 	set_last_backup_on()
 	send_email(True, "Google Drive", "Google Drive", "email")
+
+	delete_older_backups()
+
 	return _("Google Drive Backup Successful.")
+
+
+def delete_older_backups():
+	drive, account = get_google_drive_object()
+	if (
+		not account.auto_delete_old_backups
+		or (
+			cint(account.delete_db_backups_older_than_days) <= 0
+			and cint(account.delete_file_backups_older_than_days) <= 0
+		)
+		or not account.backup_folder_id
+	):
+		return
+
+	backup_files = (
+		drive.files()
+		.list(
+			q=f"'{account.backup_folder_id}' in parents and trashed=false",
+			fields="files(id, name, createdTime)",
+			pageSize=500,
+		)
+		.execute()
+	)
+	backup_files = backup_files["files"]
+
+	# create list of files to delete
+	files_to_delete = []
+	current_date = getdate()
+	for file in backup_files:
+		creation_date = getdate(
+			convert_utc_to_system_timezone(isoparse(file["createdTime"]).replace(tzinfo=None)).replace(
+				tzinfo=None
+			)
+		)
+
+		# Database files and JSON files
+		if (
+			file["name"].endswith(".sql.gz")
+			or file["name"].endswith(".sql")
+			or file["name"].endswith(".json")
+		):
+			if (
+				cint(account.delete_db_backups_older_than_days) > 0
+				and date_diff(current_date, creation_date) >= account.delete_db_backups_older_than_days
+			):
+				files_to_delete.append(file)
+
+		# All other files
+		else:
+			if (
+				cint(account.delete_file_backups_older_than_days) > 0
+				and date_diff(current_date, creation_date) >= account.delete_file_backups_older_than_days
+			):
+				files_to_delete.append(file)
+
+	for file in files_to_delete:
+		drive.files().delete(fileId=file["id"]).execute()
 
 
 @dangerously_reconnect_on_connection_abort
