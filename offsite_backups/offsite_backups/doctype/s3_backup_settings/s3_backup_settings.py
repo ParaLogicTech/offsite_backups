@@ -78,12 +78,14 @@ class S3BackupSettings(Document):
 @frappe.whitelist()
 def take_backup():
 	"""Enqueue longjob for taking backup to s3"""
-	enqueue(
+	frappe.only_for("System Manager")
+
+	job = enqueue(
 		"offsite_backups.offsite_backups.doctype.s3_backup_settings.s3_backup_settings.take_backups_s3",
 		queue="long",
 		timeout=1500,
 	)
-	frappe.msgprint(_("Queued for backup. It may take a few minutes to an hour."))
+	return job.id
 
 
 def take_backups_daily():
@@ -104,7 +106,6 @@ def take_backups_if(freq):
 			take_backups_s3()
 
 
-@frappe.whitelist()
 def take_backups_s3(retry_count=0):
 	try:
 		validate_file_size()

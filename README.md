@@ -2,14 +2,17 @@
 
 Various apps to backup frappe
 
+This is ParaLogic's fork of [frappe/offsite_backups](https://github.com/frappe/offsite_backups) for Frappe v16.
+[FORK.md](FORK.md) lists the differences.
+
 ### Installation
 
 You can install this app using the [bench](https://github.com/frappe/bench) CLI:
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
-bench get-app $URL_OF_THIS_REPO --branch develop
-bench install-app offsite_backups
+bench get-app https://github.com/ParaLogicTech/offsite_backups --branch version-16
+bench --site $SITE install-app offsite_backups
 ```
 
 ### Contributing
@@ -31,7 +34,7 @@ Pre-commit is configured to use the following tools for checking and formatting 
 
 This app can use GitHub Actions for CI. The following workflows are configured:
 
-- CI: Installs this app and runs unit tests on every push to `develop` branch.
+- CI: Installs this app and runs unit tests on pull requests and every push to `version-16`.
 - Linters: Runs [Frappe Semgrep Rules](https://github.com/frappe/semgrep-rules) and [pip-audit](https://pypi.org/project/pip-audit/) on every pull request.
 
 
