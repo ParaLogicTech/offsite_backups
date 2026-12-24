@@ -2,7 +2,6 @@
 # License: MIT. See LICENSE
 
 import os
-from urllib.parse import quote
 
 import frappe
 from apiclient.http import MediaFileUpload
@@ -96,7 +95,7 @@ def authorize_access(reauthorize: bool = False, code: str | None = None):
 			frappe.db.set_single_value("Google Drive", "backup_folder_id", "")
 		return oauth_obj.get_authentication_url(
 			{
-				"redirect": f"/app/Form/{quote('Google Drive')}",
+				"redirect": "/desk/google-drive",
 			},
 		)
 
